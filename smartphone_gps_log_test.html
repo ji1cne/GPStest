@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17212b">
+<title>スマホGPSログ取得テスト</title>
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#1b2732;--line:#344452;--text:#edf3f7;--muted:#aab8c4;--accent:#55c2a3;--warn:#f0c36d;--bad:#f08b83}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Noto Sans JP",sans-serif}
+main{max-width:760px;margin:auto;padding:18px 14px 32px}
+h1{font-size:1.35rem;margin:4px 0 6px}
+.sub{color:var(--muted);font-size:.9rem;margin:0 0 16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.status{display:flex;gap:9px;align-items:center;font-weight:650}
+.dot{width:11px;height:11px;border-radius:50%;background:#788895;flex:none}
+.dot.live{background:var(--accent);box-shadow:0 0 0 4px #55c2a322}
+.dot.err{background:var(--bad)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric{background:#111b24;border-radius:10px;padding:11px;min-width:0}
+.metric .k{font-size:.78rem;color:var(--muted)}
+.metric .v{font-size:1.05rem;font-weight:650;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.metric .unit{font-size:.75rem;color:var(--muted);font-weight:400}
+.buttons{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+button{border:0;border-radius:10px;padding:13px 10px;font-size:1rem;font-weight:700;color:#081510;background:var(--accent);min-height:48px}
+button.secondary{background:#344452;color:var(--text)}
+button.warn{background:var(--warn);color:#241b08}
+button:disabled{opacity:.38}
+.note{color:var(--muted);font-size:.85rem}
+#message{white-space:pre-wrap;color:var(--muted);font-size:.9rem;margin-top:10px}
+.tablewrap{overflow:auto;max-height:310px;border:1px solid var(--line);border-radius:9px}
+table{width:100%;border-collapse:collapse;font-size:.82rem;white-space:nowrap}
+th,td{padding:8px 9px;border-bottom:1px solid var(--line);text-align:right}
+th{position:sticky;top:0;background:#24323e;color:var(--muted)}
+th:first-child,td:first-child{text-align:left}
+a{color:var(--accent)}
+@media(max-width:430px){.grid{grid-template-columns:1fr 1fr}.metric .v{font-size:.96rem}.buttons{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main>
+  <h1>スマホ GPSログ取得テスト</h1>
+  <p class="sub">RouteScout 4.3 試作 / スマホの位置情報を記録します</p>
+
+  <section class="panel">
+    <div class="status"><span id="dot" class="dot"></span><span id="status">待機中</span></div>
+    <div id="message">「GPS取得開始」を押してください。</div>
+  </section>
+
+  <section class="panel">
+    <div class="grid">
+      <div class="metric"><div class="k">緯度</div><div class="v" id="lat">---</div></div>
+      <div class="metric"><div class="k">経度</div><div class="v" id="lon">---</div></div>
+      <div class="metric"><div class="k">GPS精度</div><div class="v"><span id="acc">---</span> <span class="unit">m</span></div></div>
+      <div class="metric"><div class="k">高度</div><div class="v"><span id="alt">---</span> <span class="unit">m</span></div></div>
+      <div class="metric"><div class="k">速度</div><div class="v"><span id="speed">---</span> <span class="unit">km/h</span></div></div>
+      <div class="metric"><div class="k">進行方向</div><div class="v"><span id="heading">---</span> <span class="unit">°</span></div></div>
+      <div class="metric"><div class="k">最終取得時刻</div><div class="v" id="time">---</div></div>
+      <div class="metric"><div class="k">記録件数</div><div class="v" id="count">0</div></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="buttons">
+      <button id="start">GPS取得開始</button>
+      <button id="stop" class="secondary" disabled>停止</button>
+      <button id="save" class="warn" disabled>CSV保存</button>
+      <button id="clear" class="secondary">ログ消去</button>
+    </div>
+    <p class="note">取得中はこのページを前面に表示してください。画面消灯やバックグラウンドでは、記録が止まったり更新頻度が落ちることがあります。</p>
+  </section>
+
+  <section class="panel">
+    <strong>取得ログ（最新20件）</strong>
+    <p class="note">精度が悪い場所や、走行中の位置更新間隔もここで確認できます。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>時刻</th><th>緯度</th><th>経度</th><th>精度(m)</th><th>速度(km/h)</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="5" style="text-align:center">まだ記録はありません</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <strong>テスト時の確認ポイント</strong>
+    <ul class="note">
+      <li>Androidの位置情報をONにする</li>
+      <li>Chromeでこのページを開き、位置情報を許可する</li>
+      <li>屋外で数分待ち、緯度・経度と精度が更新されるか確認する</li>
+      <li>移動して、位置・速度・時刻が更新されるか確認する</li>
+      <li>CSVを保存して、ログが残るか確認する</li>
+    </ul>
+    <p class="note">位置情報APIは原則HTTPSなどの安全な接続で必要です。端末内の file:// で開いた場合や、ESP32の通常の http:// アドレスでは動作しないことがあります。</p>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let watchId = null;
+  let logs = [];
+  let lastError = "";
+
+  const fmt = (n, digits=6) => Number.isFinite(n) ? n.toFixed(digits) : "---";
+  const stamp = d => {
+    const p = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
+  const setStatus = (text, kind="") => {
+    $("status").textContent = text;
+    $("dot").className = "dot" + (kind ? " " + kind : "");
+  };
+  const showError = err => {
+    let msg = "";
+    if (err.code === 1) msg = "位置情報の許可がありません。Chromeのサイト設定で位置情報を許可してください。";
+    else if (err.code === 2) msg = "位置情報を取得できません。端末の位置情報設定や屋外環境を確認してください。";
+    else if (err.code === 3) msg = "位置情報の取得がタイムアウトしました。空が開けた場所でもう一度試してください。";
+    else msg = err.message || "不明なGPSエラー";
+    lastError = msg;
+    setStatus("GPS取得エラー", "err");
+    $("message").textContent = msg;
+  };
+  const renderRows = () => {
+    $("count").textContent = logs.length;
+    $("save").disabled = logs.length === 0;
+    const recent = logs.slice(-20).reverse();
+    $("rows").innerHTML = recent.length ? recent.map(x =>
+      `<tr><td>${x.time}</td><td>${x.latitude.toFixed(6)}</td><td>${x.longitude.toFixed(6)}</td><td>${x.accuracy.toFixed(1)}</td><td>${x.speed_kmh === "" ? "---" : x.speed_kmh.toFixed(1)}</td></tr>`
+    ).join("") : '<tr><td colspan="5" style="text-align:center">まだ記録はありません</td></tr>';
+  };
+  const onPosition = pos => {
+    const c = pos.coords;
+    const t = new Date(pos.timestamp);
+    const speed = Number.isFinite(c.speed) ? c.speed * 3.6 : "";
+    const item = {
+      time: stamp(t),
+      timestamp_iso: t.toISOString(),
+      latitude: c.latitude,
+      longitude: c.longitude,
+      accuracy: c.accuracy,
+      altitude_m: Number.isFinite(c.altitude) ? c.altitude : "",
+      altitude_accuracy_m: Number.isFinite(c.altitudeAccuracy) ? c.altitudeAccuracy : "",
+      speed_kmh: speed,
+      heading_deg: Number.isFinite(c.heading) ? c.heading : ""
+    };
+    logs.push(item);
+    $("lat").textContent = fmt(c.latitude);
+    $("lon").textContent = fmt(c.longitude);
+    $("acc").textContent = fmt(c.accuracy, 1);
+    $("alt").textContent = fmt(c.altitude, 1);
+    $("speed").textContent = speed === "" ? "---" : fmt(speed, 1);
+    $("heading").textContent = fmt(c.heading, 0);
+    $("time").textContent = item.time;
+    $("message").textContent = `位置情報を取得中です。GPS精度: 約${fmt(c.accuracy,1)} m`;
+    setStatus("GPS取得中", "live");
+    renderRows();
+  };
+  const start = () => {
+    if (!("geolocation" in navigator)) {
+      setStatus("GPS API非対応", "err");
+      $("message").textContent = "このブラウザではGeolocation APIを利用できません。Chrome最新版で試してください。";
+      return;
+    }
+    if (!window.isSecureContext) {
+      setStatus("安全な接続が必要です", "err");
+      $("message").textContent = "このページは安全な接続（HTTPS等）ではありません。HTTPSで公開したページをChromeで開いてください。ESP32の通常のHTTPページでは位置情報が使えない場合があります。";
+      return;
+    }
+    if (watchId !== null) return;
+    lastError = "";
+    setStatus("GPSを検索中…");
+    $("message").textContent = "スマホの位置情報を検索しています。初回は許可ダイアログが表示されます。";
+    $("start").disabled = true;
+    $("stop").disabled = false;
+    watchId = navigator.geolocation.watchPosition(onPosition, showError, {
+      enableHighAccuracy: true,
+      maximumAge: 0,
+      timeout: 20000
+    });
+  };
+  const stop = () => {
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    $("start").disabled = false;
+    $("stop").disabled = true;
+    setStatus("停止中");
+    $("message").textContent = logs.length ? `取得を停止しました。${logs.length}件のログがあります。` : "GPS取得を停止しました。";
+  };
+  const save = () => {
+    if (!logs.length) return;
+    const headers = ["time","timestamp_iso","latitude","longitude","accuracy_m","altitude_m","altitude_accuracy_m","speed_kmh","heading_deg"];
+    const lines = [headers.join(",")];
+    for (const x of logs) {
+      const vals = [x.time,x.timestamp_iso,x.latitude,x.longitude,x.accuracy,x.altitude_m,x.altitude_accuracy_m,x.speed_kmh,x.heading_deg];
+      lines.push(vals.map(v => `"${String(v).replaceAll('"','""')}"`).join(","));
+    }
+    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], {type:"text/csv;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `gps_log_${new Date().toISOString().replaceAll(":","-").slice(0,19)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  $("start").addEventListener("click", start);
+  $("stop").addEventListener("click", stop);
+  $("save").addEventListener("click", save);
+  $("clear").addEventListener("click", () => {
+    if (!logs.length || confirm("取得したGPSログをすべて消去しますか？")) {
+      logs = [];
+      renderRows();
+      $("message").textContent = "ログを消去しました。";
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && watchId !== null) {
+      $("message").textContent = "注意：ページがバックグラウンドになりました。端末やブラウザの設定によりGPS更新が停止する場合があります。";
+    }
+  });
+  renderRows();
+  if (!window.isSecureContext) {
+    setStatus("HTTPSで開いてください", "err");
+    $("message").textContent = "このページのGPS機能にはHTTPSなどの安全な接続が必要です。";
+  } else {
+    $("message").textContent = "準備完了。屋外で「GPS取得開始」を押してください。";
+  }
+})();
+</script>
+</body>
+</html>
